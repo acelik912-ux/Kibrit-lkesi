@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../game/models.dart';
 import '../game/progress.dart';
 import 'game_screen.dart';
+import 'bluetooth_lobby_screen.dart';
 import 'paper.dart';
 import 'sprites.dart';
 import 'tutorial_screen.dart';
@@ -173,6 +174,23 @@ class _MenuScreenState extends State<MenuScreen> {
                         elevation: 10,
                       ),
                       child: const Text('Oyuna başla'),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      key: const ValueKey('bluetooth-cok-oyunculu'),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const BluetoothLobbyScreen(),
+                        ),
+                      ),
+                      icon: const Icon(Icons.bluetooth_connected_rounded, size: 28),
+                      label: const Text('Bluetooth ile çok oyunculu'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Night.gold,
+                        side: const BorderSide(color: Night.gold, width: 1.5),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        textStyle: t.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                      ),
                     ),
                     const SizedBox(height: 12),
                     OutlinedButton.icon(
