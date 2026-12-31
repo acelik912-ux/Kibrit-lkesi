@@ -31,7 +31,11 @@ void main() {
 
   test('tamamlanmamış satır sonraki paketi bekler', () {
     const message = GameMessage(
-      matchId: 'm', playerId: 1, sequence: 1, type: 'ready');
+      matchId: 'm',
+      playerId: 1,
+      sequence: 1,
+      type: 'ready',
+    );
     final bytes = utf8.encode(message.toWire());
     final decoder = JsonLineFrameDecoder();
     expect(decoder.add(bytes.sublist(0, bytes.length - 1)), isEmpty);
@@ -49,27 +53,76 @@ void main() {
 
   test('host yanlış sıra, tekrar ve sıra atlamasını reddeder', () {
     final gate = HostCommandGate(matchId: 'm');
-    expect(gate.registerPlayer(0), isTrue);
-    expect(gate.registerPlayer(1), isTrue);
+    gate.registerPlayer(0);
+    gate.registerPlayer(1);
 
     GameMessage command(int player, int seq) => GameMessage(
-      matchId: 'm', playerId: player, sequence: seq, type: 'move');
+          matchId: 'm',
+          playerId: player,
+          sequence: seq,
+          type: 'move',
+        );
 
-    expect(gate.accept(command(1, 1), activePlayerId: 0, connectionPlayerId: 1), isFalse);
-    expect(gate.accept(command(0, 2), activePlayerId: 0, connectionPlayerId: 0), isFalse);
-    expect(gate.accept(command(0, 1), activePlayerId: 0, connectionPlayerId: 0), isTrue);
-    expect(gate.accept(command(0, 1), activePlayerId: 0, connectionPlayerId: 0), isFalse);
-    expect(gate.accept(command(0, 2), activePlayerId: 0, connectionPlayerId: 0), isTrue);
+    expect(
+      gate.accept(command(1, 1), activePlayerId: 0, connectionPlayerId: 1),
+      isFalse,
+    );
+    expect(
+      gate.accept(command(0, 2), activePlayerId: 0, connectionPlayerId: 0),
+      isFalse,
+    );
+    expect(
+      gate.accept(command(0, 1), activePlayerId: 0, connectionPlayerId: 0),
+      isTrue,
+    );
+    expect(
+      gate.accept(command(0, 1), activePlayerId: 0, connectionPlayerId: 0),
+      isFalse,
+    );
+    expect(
+      gate.accept(command(0, 2), activePlayerId: 0, connectionPlayerId: 0),
+      isTrue,
+    );
+  });
+
+  test('host bağlantısı başka oyuncunun kimliğini taklit edemez', () {
+    final gate = HostCommandGate(matchId: 'm');
+    gate.registerPlayer(0);
+    gate.registerPlayer(1);
+    final spoofed = GameMessage(
+      matchId: 'm',
+      playerId: 1,
+      sequence: 1,
+      type: 'ready',
+    );
+    expect(
+      gate.accept(spoofed, activePlayerId: 1, connectionPlayerId: 0),
+      isFalse,
+    );
   });
 
   test('host farklı oda ve bilinmeyen oyuncu mesajını reddeder', () {
     final gate = HostCommandGate(matchId: 'oda-a');
     gate.registerPlayer(0);
     final wrongRoom = GameMessage(
-      matchId: 'oda-b', playerId: 0, sequence: 1, type: 'ready');
+      matchId: 'oda-b',
+      playerId: 0,
+      sequence: 1,
+      type: 'ready',
+    );
     final unknownPlayer = GameMessage(
-      matchId: 'oda-a', playerId: 9, sequence: 1, type: 'ready');
-    expect(gate.accept(wrongRoom, activePlayerId: 0, connectionPlayerId: 1), isFalse);
-    expect(gate.accept(unknownPlayer, activePlayerId: 0, connectionPlayerId: 1), isFalse);
+      matchId: 'oda-a',
+      playerId: 9,
+      sequence: 1,
+      type: 'ready',
+    );
+    expect(
+      gate.accept(wrongRoom, activePlayerId: 0, connectionPlayerId: 0),
+      isFalse,
+    );
+    expect(
+      gate.accept(unknownPlayer, activePlayerId: 0, connectionPlayerId: 9),
+      isFalse,
+    );
   });
 }
