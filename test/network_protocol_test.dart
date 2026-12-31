@@ -125,4 +125,25 @@ void main() {
       isFalse,
     );
   });
+
+  test('oda listesi oyuncu kimliğini ev sahibi atayacak şekilde yönetir', () {
+    final roster = RoomRoster(hostName: 'Ev sahibi');
+    expect(roster.add('  Ada  '), 1);
+    expect(roster.add('Bora'), 2);
+    expect(roster.nameOf(1), 'Ada');
+    expect(roster.remove(1), isTrue);
+    expect(roster.add('Cem'), 1);
+    expect(roster.length, 3);
+  });
+
+  test('oda listesi 7 kişiyi aşmaz ve adları sınırlar', () {
+    final roster = RoomRoster(hostName: 'Ev sahibi');
+    for (var i = 1; i <= 6; i++) {
+      expect(roster.add('Oyuncu $i'), i);
+    }
+    expect(roster.add('Fazla'), isNull);
+    expect(roster.add('   '), isNull);
+    expect(roster.nameOf(1)!.length, lessThanOrEqualTo(20));
+  });
+
 }
