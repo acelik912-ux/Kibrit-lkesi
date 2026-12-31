@@ -1,0 +1,75 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kibrit_ulke/game/network/protocol.dart';
+
+void main() {
+  test('mesaj JSON satırı olarak kodlanıp geri okunur', () {
+    const original = GameMessage(
+      matchId: 'oda-123',
+      playerId: 2,
+      sequence: 4,
+      type: 'move',
+      payload: {'cells': [10, 11], 'kind': 'add'},
+    );
+    final decoded = GameMessage.fromJson(jsonDecode(original.toWire().trim()));
+    expect(decoded.matchId, original.matchId);
+    expect(decoded.playerId, original.playerId);
+    expect(decoded.sequence, original.sequence);
+    expect(decoded.payload['cells'], [10, 11]);
+  });
+
+  test('parçalı ve birleşik byte akışlarını doğru çerçeveler', () {
+    const a = GameMessage(matchId: 'm', playerId: 1, sequence: 1, type: 'ready');
+    const b = GameMessage(matchId: 'm', playerId: 2, sequence: 1, type: 'ready');
+    final bytes = utf8.encode(a.toWire() + b.toWire());
+    final decoder = JsonLineFrameDecoder();
+    expect(decoder.add(bytes.sublist(0, 9)), isEmpty);
+    final result = decoder.add(bytes.sublist(9));
+    expect(result.map((m) => m.playerId), [1, 2]);
+  });
+
+  test('tamamlanmamış satır sonraki paketi bekler', () {
+    const message = GameMessage(
+      matchId: 'm', playerId: 1, sequence: 1, type: 'ready');
+    final bytes = utf8.encode(message.toWire());
+    final decoder = JsonLineFrameDecoder();
+    expect(decoder.add(bytes.sublist(0, bytes.length - 1)), isEmpty);
+    expect(decoder.add(bytes.sublist(bytes.length - 1)).single.type, 'ready');
+  });
+
+  test('host en fazla 7 oyuncu alır ve fazlasını reddeder', () {
+    final gate = HostCommandGate(matchId: 'm');
+    for (var i = 0; i < 7; i++) {
+      expect(gate.registerPlayer(i), isTrue);
+    }
+    expect(gate.playerCount, 7);
+    expect(gate.registerPlayer(7), isFalse);
+  });
+
+  test('host yanlış sıra, tekrar ve sıra atlamasını reddeder', () {
+    final gate = HostCommandGate(matchId: 'm');
+    expect(gate.registerPlayer(0), isTrue);
+    expect(gate.registerPlayer(1), isTrue);
+
+    GameMessage command(int player, int seq) => GameMessage(
+      matchId: 'm', playerId: player, sequence: seq, type: 'move');
+
+    expect(gate.accept(command(1, 1), activePlayerId: 0), isFalse);
+    expect(gate.accept(command(0, 2), activePlayerId: 0), isFalse);
+    expect(gate.accept(command(0, 1), activePlayerId: 0), isTrue);
+    expect(gate.accept(command(0, 1), activePlayerId: 0), isFalse);
+    expect(gate.accept(command(0, 2), activePlayerId: 0), isTrue);
+  });
+
+  test('host farklı oda ve bilinmeyen oyuncu mesajını reddeder', () {
+    final gate = HostCommandGate(matchId: 'oda-a');
+    gate.registerPlayer(0);
+    final wrongRoom = GameMessage(
+      matchId: 'oda-b', playerId: 0, sequence: 1, type: 'ready');
+    final unknownPlayer = GameMessage(
+      matchId: 'oda-a', playerId: 9, sequence: 1, type: 'ready');
+    expect(gate.accept(wrongRoom, activePlayerId: 0), isFalse);
+    expect(gate.accept(unknownPlayer, activePlayerId: 0), isFalse);
+  });
+}
