@@ -103,6 +103,9 @@ class Rules {
 
   static Board setup(List<Player> players, [Random? rng]) {
     final n = players.length;
+    if (n < 2 || n > 7) {
+      throw ArgumentError.value(n, 'players.length', 'Oyun 2–7 oyuncu destekler.');
+    }
     final int w;
     final int h;
     if (n <= 2) {
@@ -111,9 +114,12 @@ class Rules {
     } else if (n == 3) {
       w = 20;
       h = 28;
-    } else {
+    } else if (n == 4) {
       w = 22;
       h = 30;
+    } else {
+      w = 36;
+      h = 44;
     }
     final b = Board(w, h);
     final List<List<int>> centers;
@@ -128,13 +134,24 @@ class Rules {
         [5, 5],
         [w - 6, 5],
       ];
-    } else {
+    } else if (n == 4) {
       centers = [
         [5, h - 6],
         [w - 6, 5],
         [5, 5],
         [w - 6, h - 6],
       ];
+    } else {
+      final ring = <List<int>>[
+        [w ~/ 2, h - 7],
+        [6, h - 17],
+        [6, 13],
+        [w ~/ 2, 5],
+        [w - 7, 13],
+        [w - 7, h - 17],
+      ];
+      centers = [...ring.take(n == 5 ? 5 : 6)];
+      if (n == 7) centers.add([w ~/ 2, h ~/ 2]);
     }
     for (var p = 0; p < n; p++) {
       final cx = centers[p][0];
