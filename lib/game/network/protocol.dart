@@ -155,7 +155,7 @@ class HostCommandGate {
 /// Host-side room roster. Player 0 is always the host; remote IDs are assigned
 /// by the host and never accepted from a joining device.
 class RoomRoster {
-  RoomRoster({required this.hostName}) {
+  RoomRoster({required String hostName}) {
     _members[0] = _cleanName(hostName);
   }
 
