@@ -55,11 +55,11 @@ void main() {
     GameMessage command(int player, int seq) => GameMessage(
       matchId: 'm', playerId: player, sequence: seq, type: 'move');
 
-    expect(gate.accept(command(1, 1), activePlayerId: 0), isFalse);
-    expect(gate.accept(command(0, 2), activePlayerId: 0), isFalse);
-    expect(gate.accept(command(0, 1), activePlayerId: 0), isTrue);
-    expect(gate.accept(command(0, 1), activePlayerId: 0), isFalse);
-    expect(gate.accept(command(0, 2), activePlayerId: 0), isTrue);
+    expect(gate.accept(command(1, 1), activePlayerId: 0, connectionPlayerId: 1), isFalse);
+    expect(gate.accept(command(0, 2), activePlayerId: 0, connectionPlayerId: 0), isFalse);
+    expect(gate.accept(command(0, 1), activePlayerId: 0, connectionPlayerId: 0), isTrue);
+    expect(gate.accept(command(0, 1), activePlayerId: 0, connectionPlayerId: 0), isFalse);
+    expect(gate.accept(command(0, 2), activePlayerId: 0, connectionPlayerId: 0), isTrue);
   });
 
   test('host farklı oda ve bilinmeyen oyuncu mesajını reddeder', () {
@@ -69,7 +69,7 @@ void main() {
       matchId: 'oda-b', playerId: 0, sequence: 1, type: 'ready');
     final unknownPlayer = GameMessage(
       matchId: 'oda-a', playerId: 9, sequence: 1, type: 'ready');
-    expect(gate.accept(wrongRoom, activePlayerId: 0), isFalse);
-    expect(gate.accept(unknownPlayer, activePlayerId: 0), isFalse);
+    expect(gate.accept(wrongRoom, activePlayerId: 0, connectionPlayerId: 1), isFalse);
+    expect(gate.accept(unknownPlayer, activePlayerId: 0, connectionPlayerId: 1), isFalse);
   });
 }
