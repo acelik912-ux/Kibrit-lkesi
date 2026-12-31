@@ -150,3 +150,46 @@ class HostCommandGate {
     return true;
   }
 }
+
+
+/// Host-side room roster. Player 0 is always the host; remote IDs are assigned
+/// by the host and never accepted from a joining device.
+class RoomRoster {
+  RoomRoster({required this.hostName}) {
+    _members[0] = _cleanName(hostName);
+  }
+
+  static const int maxPlayers = 7;
+  final Map<int, String> _members = {};
+
+  int get length => _members.length;
+  List<Map<String, Object>> get snapshot => [
+        for (final entry in _members.entries)
+          {'id': entry.key, 'name': entry.value},
+      ];
+
+  int? add(String requestedName) {
+    if (_members.length >= maxPlayers) return null;
+    final name = _cleanName(requestedName);
+    if (name.isEmpty) return null;
+    for (var id = 1; id < maxPlayers; id++) {
+      if (!_members.containsKey(id)) {
+        _members[id] = name;
+        return id;
+      }
+    }
+    return null;
+  }
+
+  bool remove(int playerId) {
+    if (playerId == 0) return false;
+    return _members.remove(playerId) != null;
+  }
+
+  String? nameOf(int playerId) => _members[playerId];
+
+  static String _cleanName(String value) {
+    final clean = value.trim().replaceAll(RegExp(r'[\r\n]'), '');
+    return clean.length > 20 ? clean.substring(0, 20) : clean;
+  }
+}
