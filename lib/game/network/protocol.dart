@@ -127,9 +127,14 @@ class HostCommandGate {
     return _players.remove(playerId);
   }
 
-  bool accept(GameMessage message, {required int activePlayerId}) {
+  bool accept(
+    GameMessage message, {
+    required int activePlayerId,
+    required int connectionPlayerId,
+  }) {
     if (message.version != GameMessage.currentVersion ||
         message.matchId != matchId ||
+        message.playerId != connectionPlayerId ||
         !_players.contains(message.playerId) ||
         !_allowedTypes.contains(message.type)) {
       return false;
