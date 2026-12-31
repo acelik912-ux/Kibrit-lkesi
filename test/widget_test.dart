@@ -31,6 +31,19 @@ void main() {
     }
   });
 
+  test('başlangıç haritası 2–7 oyuncuyu destekler ve ülkeler çakışmaz', () {
+    for (var n = 2; n <= 7; n++) {
+      final ps = makePlayers(n);
+      final b = Rules.setup(ps, Random(n));
+      expect(ps.length, n);
+      for (final p in ps) {
+        expect(b.count(p.id), 25);
+        expect(b.cells[p.capital], p.id);
+      }
+      expect(b.cells.where((owner) => owner >= 0).length, n * 25);
+    }
+  });
+
   test('ekleme sadece sınıra bitişik boş karelere olur', () {
     final ps = makePlayers(2);
     final b = Rules.setup(ps);
