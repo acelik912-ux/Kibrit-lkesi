@@ -120,6 +120,15 @@ class BluetoothRoomTransport {
     ));
   }
 
+  Future<void> sendToHost(GameMessage message) async {
+    _ensureOpen();
+    final connection = _clientConnection;
+    if (connection == null || !_subscriptions.containsKey(connection)) {
+      throw StateError('Henüz bir Bluetooth odasına bağlı değilsin.');
+    }
+    await connection.output.writeString(message.toWire());
+  }
+
   Future<void> send(
     BtcConnection connection,
     GameMessage message,
