@@ -94,6 +94,11 @@ const List<Color> kPenColors = [
   Color(0xFFC62828), // kırmızı
   Color(0xFF2E7D32), // yeşil
   Color(0xFF6A1B9A), // mor
+  Color(0xFFEF6C00), // turuncu
+  Color(0xFF00838F), // turkuaz
+  Color(0xFFAD1457), // fuşya
 ];
 
-const List<String> kBotNames = ['Kurşun', 'Silgi', 'Pergel'];
+const List<String> kBotNames = [
+  'Kurşun', 'Silgi', 'Pergel', 'Cetvel', 'Kalemtıraş', 'Mürekkep',
+];
