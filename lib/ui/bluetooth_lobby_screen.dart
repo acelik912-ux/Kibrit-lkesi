@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_classic_bluetooth/flutter_classic_bluetooth.dart';
 
 import '../game/network/bluetooth_transport.dart';
+import '../game/network/protocol.dart';
 import 'paper.dart';
 
 class BluetoothLobbyScreen extends StatefulWidget {
@@ -16,11 +17,17 @@ class BluetoothLobbyScreen extends StatefulWidget {
 class _BluetoothLobbyScreenState extends State<BluetoothLobbyScreen> {
   final BluetoothRoomTransport _transport = BluetoothRoomTransport();
   final List<BtcDevice> _devices = [];
-  final List<String> _connectedNames = [];
+  final Map<BtcConnection, int> _peerIds = {};
+  final Map<int, String> _members = {};
   StreamSubscription<RoomTransportEvent>? _events;
+  RoomRoster? _roomRoster;
   bool _busy = false;
   bool _hosting = false;
   String _status = 'Bir cihaz oda kurar, diğerleri bu odaya katılır.';
+  String _matchId = '';
+  int? _localPlayerId;
+  int _hostSequence = 0;
+  int _clientSequence = 0;
 
   @override
   void initState() {
@@ -30,22 +37,110 @@ class _BluetoothLobbyScreenState extends State<BluetoothLobbyScreen> {
 
   void _onEvent(RoomTransportEvent event) {
     if (!mounted) return;
-    setState(() {
-      switch (event.type) {
-        case RoomTransportEventType.peerConnected:
-          if (_connectedNames.length < BluetoothRoomTransport.maxRemotePeers) {
-            _connectedNames.add('Oyuncu ' + (_connectedNames.length + 2).toString());
-          }
-          _status = 'Bir cihaz bağlandı.';
-        case RoomTransportEventType.peerDisconnected:
-          if (_connectedNames.isNotEmpty) _connectedNames.removeLast();
-          _status = 'Bir cihazın bağlantısı kesildi.';
-        case RoomTransportEventType.messageReceived:
-          _status = 'Bluetooth mesajı alındı.';
-        case RoomTransportEventType.error:
-          _status = 'Bağlantı hatası: ' + (event.error?.toString() ?? 'Bilinmeyen hata');
+    switch (event.type) {
+      case RoomTransportEventType.peerConnected:
+        if (_hosting) {
+          setState(() => _status = 'Cihaz bağlandı; oyuncu kaydı bekleniyor.');
+        }
+        break;
+      case RoomTransportEventType.peerDisconnected:
+        final connection = event.connection;
+        final id = connection == null ? null : _peerIds.remove(connection);
+        if (id != null) {
+          _roomRoster?.remove(id);
+          _members.remove(id);
+          _publishRoster();
+        }
+        setState(() => _status = 'Bir cihazın bağlantısı kesildi.');
+        break;
+      case RoomTransportEventType.messageReceived:
+        final connection = event.connection;
+        final message = event.message;
+        if (connection != null && message != null) {
+          _handleMessage(connection, message);
+        }
+        break;
+      case RoomTransportEventType.error:
+        setState(() => _status = 'Bağlantı hatası: ${event.error ?? 'Bilinmeyen hata'}');
+        break;
+    }
+  }
+
+  void _handleMessage(BtcConnection connection, GameMessage message) {
+    if (_hosting) {
+      if (message.type != 'join_request' || _peerIds.containsKey(connection)) return;
+      final requestedName = message.payload['name'];
+      if (requestedName is! String) return;
+      final roster = _roomRoster;
+      if (roster == null) return;
+      final id = roster.add(requestedName);
+      if (id == null) {
+        _transport.send(connection, GameMessage(
+          matchId: _matchId,
+          playerId: 0,
+          sequence: ++_hostSequence,
+          type: 'join_rejected',
+          payload: {'reason': 'Oda dolu veya oyuncu adı geçersiz.'},
+        ));
+        return;
       }
-    });
+      _peerIds[connection] = id;
+      _members[id] = roster.nameOf(id)!;
+      _transport.send(connection, GameMessage(
+        matchId: _matchId,
+        playerId: 0,
+        sequence: ++_hostSequence,
+        type: 'join_accepted',
+        payload: {'playerId': id, 'players': roster.snapshot},
+      ));
+      _publishRoster();
+      setState(() => _status = '${_members[id]} odaya katıldı.');
+      return;
+    }
+
+    if (message.type == 'join_accepted' && _localPlayerId == null) {
+      final id = message.payload['playerId'];
+      final players = message.payload['players'];
+      if (id is! int || id < 1 || id > 6 || players is! List) return;
+      _matchId = message.matchId;
+      _localPlayerId = id;
+      _applyRoster(players);
+      setState(() => _status = 'Odaya katıldın. Oyuncu numaran: $id');
+    } else if (message.type == 'join_rejected') {
+      setState(() => _status = (message.payload['reason'] as String?) ?? 'Odaya katılım reddedildi.');
+    } else if (message.type == 'roster') {
+      final players = message.payload['players'];
+      if (players is List) {
+        _applyRoster(players);
+        setState(() => _status = 'Oyuncu listesi güncellendi.');
+      }
+    }
+  }
+
+  void _applyRoster(List<dynamic> players) {
+    final next = <int, String>{};
+    for (final item in players) {
+      if (item is Map && item['id'] is int && item['name'] is String) {
+        next[item['id'] as int] = item['name'] as String;
+      }
+    }
+    if (next.length <= RoomRoster.maxPlayers) {
+      _members
+        ..clear()
+        ..addAll(next);
+    }
+  }
+
+  void _publishRoster() {
+    if (!_hosting) return;
+    _transport.broadcast(GameMessage(
+      matchId: _matchId,
+      playerId: 0,
+      sequence: ++_hostSequence,
+      type: 'roster',
+      payload: {'players': _roomRoster!.snapshot},
+    ));
+    if (mounted) setState(() {});
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -61,6 +156,13 @@ class _BluetoothLobbyScreenState extends State<BluetoothLobbyScreen> {
   }
 
   Future<void> _host() => _run(() async {
+        _matchId = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+        _roomRoster = RoomRoster(hostName: 'Ev sahibi');
+        _members
+          ..clear()
+          ..addAll({0: 'Ev sahibi'});
+        _peerIds.clear();
+        _hostSequence = 0;
         await _transport.startHost();
         if (!mounted) return;
         setState(() {
@@ -82,7 +184,7 @@ class _BluetoothLobbyScreenState extends State<BluetoothLobbyScreen> {
             ..addAll(found.where((d) => d.type != BtcDeviceType.le));
           _status = _devices.isEmpty
               ? 'Cihaz bulunamadı. Diğer telefonda Bluetooth’u ve görünürlüğü aç.'
-              : _devices.length.toString() + ' cihaz bulundu. Bağlanmak istediğini seç.';
+              : '${_devices.length} cihaz bulundu. Bağlanmak istediğini seç.';
         });
       });
 
@@ -92,8 +194,15 @@ class _BluetoothLobbyScreenState extends State<BluetoothLobbyScreen> {
           if (!paired) throw StateError('Eşleştirme tamamlanamadı.');
         }
         await _transport.connectToHost(device.address);
+        await _transport.sendToHost(GameMessage(
+          matchId: 'lobby',
+          playerId: -1,
+          sequence: ++_clientSequence,
+          type: 'join_request',
+          payload: {'name': 'Oyuncu'},
+        ));
         if (!mounted) return;
-        setState(() => _status = device.displayName + ' cihazına bağlandın.');
+        setState(() => _status = 'Bağlantı kuruldu; oda sahibi onayı bekleniyor.');
       });
 
   @override
@@ -117,26 +226,15 @@ class _BluetoothLobbyScreenState extends State<BluetoothLobbyScreen> {
           child: ListView(
             padding: const EdgeInsets.all(18),
             children: [
-              Text(
-                'Aynı masada, aynı oyunda',
-                style: t.headlineSmall?.copyWith(
-                  color: Night.gold,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
+              Text('Aynı masada, aynı oyunda',
+                style: t.headlineSmall?.copyWith(color: Night.gold, fontWeight: FontWeight.w800)),
               const SizedBox(height: 8),
-              Text(
-                'Bluetooth Classic ile bir oda kurabilir veya yakındaki bir odaya katılabilirsin. Oda en fazla 7 kişiliktir.',
-                style: t.bodyLarge?.copyWith(color: Night.text),
-              ),
+              Text('Bluetooth Classic ile bir oda kurabilir veya yakındaki bir odaya katılabilirsin. Oda en fazla 7 kişiliktir.',
+                style: t.bodyLarge?.copyWith(color: Night.text)),
               const SizedBox(height: 18),
               Container(
                 padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.black.withAlpha(90),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Night.gold.withAlpha(110)),
-                ),
+                decoration: BoxDecoration(color: Colors.black.withAlpha(90), borderRadius: BorderRadius.circular(14), border: Border.all(color: Night.gold.withAlpha(110))),
                 child: Text(_status, style: t.bodyMedium?.copyWith(color: Night.text)),
               ),
               const SizedBox(height: 18),
@@ -144,27 +242,16 @@ class _BluetoothLobbyScreenState extends State<BluetoothLobbyScreen> {
                 onPressed: _busy || _hosting ? null : _host,
                 icon: const Icon(Icons.cell_tower_rounded),
                 label: const Text('Oda kur (bu cihaz ev sahibi)'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: Night.gold,
-                  foregroundColor: Night.deep,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
+                style: FilledButton.styleFrom(backgroundColor: Night.gold, foregroundColor: Night.deep, padding: const EdgeInsets.symmetric(vertical: 14)),
               ),
               const SizedBox(height: 10),
               OutlinedButton.icon(
-                onPressed: _busy ? null : _scan,
+                onPressed: _busy || _localPlayerId != null ? null : _scan,
                 icon: const Icon(Icons.bluetooth_searching_rounded),
-                label: const Text('Yakındaki odaları / cihazları tara'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Night.gold,
-                  side: const BorderSide(color: Night.gold),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
+                label: const Text('Yakındaki cihazları tara'),
+                style: OutlinedButton.styleFrom(foregroundColor: Night.gold, side: const BorderSide(color: Night.gold), padding: const EdgeInsets.symmetric(vertical: 14)),
               ),
-              if (_busy) ...[
-                const SizedBox(height: 14),
-                const Center(child: CircularProgressIndicator()),
-              ],
+              if (_busy) ...[const SizedBox(height: 14), const Center(child: CircularProgressIndicator())],
               if (_devices.isNotEmpty) ...[
                 const SizedBox(height: 20),
                 Text('Bulunan cihazlar', style: t.titleLarge?.copyWith(color: Night.gold)),
@@ -178,32 +265,23 @@ class _BluetoothLobbyScreenState extends State<BluetoothLobbyScreen> {
                       subtitle: Text(device.address, style: TextStyle(color: Night.dim)),
                       trailing: IconButton(
                         tooltip: 'Eşleştir ve bağlan',
-                        onPressed: _busy ? null : () => _pairAndConnect(device),
+                        onPressed: _busy || _localPlayerId != null ? null : () => _pairAndConnect(device),
                         icon: const Icon(Icons.link_rounded, color: Night.gold),
                       ),
                     ),
                   ),
               ],
-              if (_hosting || _connectedNames.isNotEmpty) ...[
+              if (_hosting || _members.isNotEmpty) ...[
                 const SizedBox(height: 20),
-                Text('Oda oyuncuları', style: t.titleLarge?.copyWith(color: Night.gold)),
+                Text('Oda oyuncuları (${_members.length}/7)', style: t.titleLarge?.copyWith(color: Night.gold)),
                 const SizedBox(height: 8),
-                ListTile(
-                  leading: const CircleAvatar(child: Text('1')),
-                  title: const Text('Oda sahibi (bu cihaz)'),
-                  tileColor: Night.wood,
-                ),
-                for (var i = 0; i < _connectedNames.length; i++)
+                for (final entry in _members.entries)
                   ListTile(
-                    leading: CircleAvatar(child: Text((i + 2).toString())),
-                    title: Text(_connectedNames[i]),
-                    subtitle: const Text('Bluetooth bağlantısı kuruldu'),
+                    leading: CircleAvatar(child: Text('${entry.key + 1}')),
+                    title: Text(entry.value, style: const TextStyle(color: Night.text)),
+                    subtitle: Text(entry.key == 0 ? 'Oda sahibi' : 'Bağlı oyuncu', style: TextStyle(color: Night.dim)),
                     tileColor: Night.wood,
                   ),
-                Text(
-                  'Bağlantı ekranı hazır. Oyun başlatma ve hamle senkronizasyonu henüz bağlanmadı.',
-                  style: t.bodySmall?.copyWith(color: Night.dim),
-                ),
               ],
             ],
           ),
