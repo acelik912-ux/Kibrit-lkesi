@@ -21,6 +21,7 @@ class GameScreen extends StatefulWidget {
   final bool networkHost;
   final int localPlayerId;
   final String matchId;
+  final int initialHostSequence;
   final Map<BtcConnection, int> peerIds;
 
   const GameScreen({
@@ -30,6 +31,7 @@ class GameScreen extends StatefulWidget {
     this.networkHost = false,
     this.localPlayerId = 0,
     this.matchId = '',
+    this.initialHostSequence = 0,
     this.peerIds = const {},
   });
 
@@ -41,7 +43,9 @@ class _GameScreenState extends State<GameScreen> {
   late GameController c;
   StreamSubscription<RoomTransportEvent>? _networkEvents;
   late final HostCommandGate? _commandGate;
-  int _outSequence = 0;
+  int _clientSequence = 0;
+  int _hostSequence = 0;
+  int _lastHostSequence = 0;
   int _paintVersion = 0;
   final _boardKey = GlobalKey();
 
@@ -56,6 +60,8 @@ class _GameScreenState extends State<GameScreen> {
   @override
   void initState() {
     super.initState();
+    _hostSequence = widget.initialHostSequence;
+    _lastHostSequence = widget.initialHostSequence;
     _commandGate = widget.networkHost && widget.transport != null
         ? (HostCommandGate(matchId: widget.matchId)..registerPlayer(0))
         : null;
@@ -88,7 +94,7 @@ class _GameScreenState extends State<GameScreen> {
     unawaited(transport.sendToHost(GameMessage(
       matchId: widget.matchId,
       playerId: widget.localPlayerId,
-      sequence: ++_outSequence,
+      sequence: ++_clientSequence,
       type: 'action',
       payload: payload,
     )));
@@ -125,7 +131,11 @@ class _GameScreenState extends State<GameScreen> {
         weapon: selectedWeapon,
       );
     } else if (message.type == 'state' &&
-        message.matchId == widget.matchId) {
+        message.matchId == widget.matchId &&
+        message.version == GameMessage.currentVersion &&
+        message.playerId == 0 &&
+        message.sequence > _lastHostSequence) {
+      _lastHostSequence = message.sequence;
       final snapshot = message.payload['snapshot'];
       if (snapshot is Map) {
         c.applyNetworkSnapshot(Map<String, Object?>.from(snapshot));
@@ -139,7 +149,7 @@ class _GameScreenState extends State<GameScreen> {
     await transport.broadcast(GameMessage(
       matchId: widget.matchId,
       playerId: 0,
-      sequence: ++_outSequence,
+      sequence: ++_hostSequence,
       type: 'state',
       payload: {'snapshot': c.exportNetworkSnapshot()},
     ));
