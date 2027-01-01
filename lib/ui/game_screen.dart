@@ -1,6 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_classic_bluetooth/flutter_classic_bluetooth.dart';
 
 import '../game/controller.dart';
+import '../game/network/bluetooth_transport.dart';
+import '../game/network/protocol.dart';
 import '../game/models.dart';
 import '../game/progress.dart';
 import '../game/rules.dart';
@@ -12,14 +17,31 @@ import 'sprites.dart';
 
 class GameScreen extends StatefulWidget {
   final List<Player> players;
-  const GameScreen({super.key, required this.players});
+  final BluetoothRoomTransport? transport;
+  final bool networkHost;
+  final int localPlayerId;
+  final String matchId;
+  final Map<BtcConnection, int> peerIds;
+
+  const GameScreen({
+    super.key,
+    required this.players,
+    this.transport,
+    this.networkHost = false,
+    this.localPlayerId = 0,
+    this.matchId = '',
+    this.peerIds = const {},
+  });
 
   @override
   State<GameScreen> createState() => _GameScreenState();
 }
 
 class _GameScreenState extends State<GameScreen> {
-  late GameController c = GameController(widget.players);
+  late GameController c;
+  StreamSubscription<RoomTransportEvent>? _networkEvents;
+  late final HostCommandGate? _commandGate;
+  int _outSequence = 0;
   int _paintVersion = 0;
   final _boardKey = GlobalKey();
 
@@ -34,10 +56,100 @@ class _GameScreenState extends State<GameScreen> {
   @override
   void initState() {
     super.initState();
-    c.addListener(_onChange);
+    _commandGate = widget.networkHost && widget.transport != null
+        ? (HostCommandGate(matchId: widget.matchId)..registerPlayer(0))
+        : null;
+    if (_commandGate != null) {
+      for (var id = 1; id < widget.players.length; id++) {
+        _commandGate!.registerPlayer(id);
+      }
+    }
+    c = GameController(
+      widget.players,
+      localPlayerId: widget.localPlayerId,
+      networkClient: widget.transport != null && !widget.networkHost,
+      networkGame: widget.transport != null,
+      onNetworkAction: _sendNetworkAction,
+    )..addListener(_onChange);
+    if (widget.transport != null) {
+      _networkEvents = widget.transport!.events.listen(_onNetworkEvent);
+      if (widget.networkHost) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _broadcastSnapshot());
+      }
+    }
+  }
+
+  void _sendNetworkAction(String action, int? cell, Silah? weapon) {
+    final transport = widget.transport;
+    if (transport == null || widget.networkHost) return;
+    final payload = <String, Object?>{'action': action};
+    if (cell != null) payload['cell'] = cell;
+    if (weapon != null) payload['weapon'] = weapon.index;
+    unawaited(transport.sendToHost(GameMessage(
+      matchId: widget.matchId,
+      playerId: widget.localPlayerId,
+      sequence: ++_outSequence,
+      type: 'action',
+      payload: payload,
+    )));
+  }
+
+  void _onNetworkEvent(RoomTransportEvent event) {
+    final message = event.message;
+    final connection = event.connection;
+    if (!mounted || message == null) return;
+    if (widget.networkHost) {
+      if (message.type != 'action' || connection == null) return;
+      final playerId = widget.peerIds[connection];
+      if (playerId == null ||
+          !(_commandGate?.accept(
+                message,
+                activePlayerId: c.current,
+                connectionPlayerId: playerId,
+              ) ??
+              false)) {
+        return;
+      }
+      final action = message.payload['action'];
+      final cell = message.payload['cell'];
+      final weapon = message.payload['weapon'];
+      if (action is! String) return;
+      Silah? selectedWeapon;
+      if (weapon is int && weapon >= 0 && weapon < Silah.values.length) {
+        selectedWeapon = Silah.values[weapon];
+      }
+      c.applyRemoteAction(
+        playerId,
+        action,
+        cell: cell is int ? cell : null,
+        weapon: selectedWeapon,
+      );
+    } else if (message.type == 'state' &&
+        message.matchId == widget.matchId) {
+      final snapshot = message.payload['snapshot'];
+      if (snapshot is Map) {
+        c.applyNetworkSnapshot(Map<String, Object?>.from(snapshot));
+      }
+    }
+  }
+
+  Future<void> _broadcastSnapshot() async {
+    final transport = widget.transport;
+    if (!mounted || transport == null || !widget.networkHost) return;
+    await transport.broadcast(GameMessage(
+      matchId: widget.matchId,
+      playerId: 0,
+      sequence: ++_outSequence,
+      type: 'state',
+      payload: {'snapshot': c.exportNetworkSnapshot()},
+    ));
   }
 
   Future<void> _onChange() async {
+    if (widget.networkHost && widget.transport != null) {
+      unawaited(_broadcastSnapshot());
+    }
+    if (widget.transport != null && !widget.networkHost) return;
     if (c.phase != Phase.bitti || _saved) return;
     _saved = true;
     final before = await Progress.load();
@@ -56,7 +168,13 @@ class _GameScreenState extends State<GameScreen> {
       for (final p in widget.players) {
         p.alive = true;
       }
-      c = GameController(widget.players)..addListener(_onChange);
+      c = GameController(
+        widget.players,
+        localPlayerId: widget.localPlayerId,
+        networkClient: widget.transport != null && !widget.networkHost,
+        networkGame: widget.transport != null,
+        onNetworkAction: _sendNetworkAction,
+      )..addListener(_onChange);
       _saved = false;
       _after = null;
       _rankUp = false;
@@ -71,6 +189,7 @@ class _GameScreenState extends State<GameScreen> {
 
   @override
   void dispose() {
+    _networkEvents?.cancel();
     c.dispose();
     super.dispose();
   }
