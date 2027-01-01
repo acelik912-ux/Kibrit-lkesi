@@ -158,7 +158,7 @@ class GameController extends ChangeNotifier {
     final w = rawBoard['w'];
     final h = rawBoard['h'];
     final cells = rawBoard['cells'];
-    if (w is! int || h is! int || cells is! List || cells.length != w * h) {
+    if (w is! int || h is! int || w <= 0 || h <= 0 || w * h > 3000 || cells is! List || cells.length != w * h) {
       return;
     }
     if (board.w != w || board.h != h) board = Board(w, h);
