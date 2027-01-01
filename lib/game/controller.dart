@@ -216,6 +216,10 @@ class GameController extends ChangeNotifier {
     stars = number('stars', stars);
     bonusStar = data['bonusStar'] == true;
     foundHiddenStar = networkGame ? starFinder == localPlayerId : data['foundHiddenStar'] == true;
+    if (networkGame && phase == Phase.bitti) {
+      stars = starsFor(myPlace, players.length) + (foundHiddenStar ? 1 : 0);
+      bonusStar = false;
+    }
     starEventId = number('starEventId', starEventId);
     starFinder = number('starFinder', starFinder);
     starBonusCount = number('starBonusCount', starBonusCount);
