@@ -29,7 +29,8 @@ class _BluetoothLobbyScreenState extends State<BluetoothLobbyScreen> {
   String _matchId = '';
   int? _localPlayerId;
   int _hostSequence = 0;
-  int _clientSequence = 0;\n  bool _gameStarted = false;
+  int _clientSequence = 0;
+  bool _gameStarted = false;
 
   @override
   void initState() {
