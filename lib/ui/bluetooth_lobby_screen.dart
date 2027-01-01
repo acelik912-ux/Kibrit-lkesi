@@ -32,6 +32,8 @@ class _BluetoothLobbyScreenState extends State<BluetoothLobbyScreen> {
   int _clientSequence = 0;
   bool _gameStarted = false;
 
+  RoomRoster get _roster => _roomRoster!;
+
   @override
   void initState() {
     super.initState();
