@@ -23,6 +23,7 @@ typedef NetworkActionCallback = void Function(String action, int? cell, Silah? w
   final Random rng;
   final int localPlayerId;
   final bool networkClient;
+  final bool networkGame;
   late Board board;
 
   int current = 0;
@@ -75,7 +76,7 @@ typedef NetworkActionCallback = void Function(String action, int? cell, Silah? w
   Silah? lastWeapon;
   bool _disposed = false;
 
-  GameController(this.players, {Random? random, this.localPlayerId = 0, this.networkClient = false, this.onNetworkAction}) : rng = random ?? Random() {
+  GameController(this.players, {Random? random, this.localPlayerId = 0, this.networkClient = false, this.networkGame = false, this.onNetworkAction}) : rng = random ?? Random() {
     board = Rules.setup(players, rng);
     _startTurn();
   }
@@ -211,7 +212,7 @@ typedef NetworkActionCallback = void Function(String action, int? cell, Silah? w
     ranking = intList('ranking');
     stars = number('stars', stars);
     bonusStar = data['bonusStar'] == true;
-    foundHiddenStar = data['foundHiddenStar'] == true;
+    foundHiddenStar = networkGame ? starFinder == localPlayerId : data['foundHiddenStar'] == true;
     starEventId = number('starEventId', starEventId);
     starFinder = number('starFinder', starFinder);
     starBonusCount = number('starBonusCount', starBonusCount);
@@ -564,7 +565,7 @@ typedef NetworkActionCallback = void Function(String action, int? cell, Silah? w
       starFinder = mover.id;
       starBonusCount = res.bonus.length;
       starEventId++;
-      if (!mover.isBot) foundHiddenStar = true;
+      if (!mover.isBot && mover.id == localPlayerId) foundHiddenStar = true;
     }
     final verb = res.kind == MoveKind.ekle ? 'ekledi' : 'kesti';
     final who = mover.isBot ? mover.name : 'Sen';
@@ -609,7 +610,7 @@ typedef NetworkActionCallback = void Function(String action, int? cell, Silah? w
   void _next() {
     final alive = players.where((p) => p.alive).toList();
     final human = players.firstWhere((p) => !p.isBot);
-    if (!human.alive) {
+    if (!networkGame && !human.alive) {
       _finish(-1);
       return;
     }
@@ -647,7 +648,7 @@ typedef NetworkActionCallback = void Function(String action, int? cell, Silah? w
     return (4 - place).clamp(0, 3);
   }
 
-  int get myPlace => ranking.indexOf(0) + 1;
+  int get myPlace => ranking.indexOf(localPlayerId) + 1;
 
   void _finish(int w) {
     final human = players.firstWhere((p) => !p.isBot);
