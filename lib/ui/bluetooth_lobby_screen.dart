@@ -119,7 +119,7 @@ class _BluetoothLobbyScreenState extends State<BluetoothLobbyScreen> {
         final players = _playersFromPayload(rawPlayers);
         if (players.length >= 2 && _localPlayerId != null) {
           _gameStarted = true;
-          _openGame(players, host: false, localPlayerId: _localPlayerId!);
+          _openGame(players, host: false, localPlayerId: _localPlayerId!, initialHostSequence: message.sequence);
         }
       }
     } else if (message.type == 'roster') {
@@ -193,13 +193,14 @@ class _BluetoothLobbyScreenState extends State<BluetoothLobbyScreen> {
       payload: {'players': _roster.snapshot},
     ));
     if (!mounted) return;
-    _openGame(players, host: true, localPlayerId: 0);
+    _openGame(players, host: true, localPlayerId: 0, initialHostSequence: _hostSequence);
   }
 
   void _openGame(
     List<Player> players, {
     required bool host,
     required int localPlayerId,
+    required int initialHostSequence,
   }) {
     if (!mounted) return;
     Navigator.of(context).push(
@@ -210,6 +211,7 @@ class _BluetoothLobbyScreenState extends State<BluetoothLobbyScreen> {
           networkHost: host,
           localPlayerId: localPlayerId,
           matchId: _matchId,
+          initialHostSequence: initialHostSequence,
           peerIds: Map<BtcConnection, int>.from(_peerIds),
         ),
       ),
