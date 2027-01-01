@@ -61,7 +61,7 @@ class _GameScreenState extends State<GameScreen> {
         : null;
     if (_commandGate != null) {
       for (var id = 1; id < widget.players.length; id++) {
-        _commandGate!.registerPlayer(id);
+        _commandGate.registerPlayer(id);
       }
     }
     c = GameController(
