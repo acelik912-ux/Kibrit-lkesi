@@ -11,7 +11,7 @@ import 'rules.dart';
 enum Phase { atis, hedef, atiliyor, sonuc, secim, botOynuyor, bitti }
 
 /// Oyunun akışını yönetir: sıra, kibrit atışı, seçim, botlar.
-class GameController extends ChangeNotifier {
+typedef NetworkActionCallback = void Function(String action, int? cell, Silah? weapon);\n\nclass GameController extends ChangeNotifier {
   static const tossDuration = Duration(milliseconds: 1400);
 
   /// Kibrit kutusu ekranın ortasında büyük mü gösteriliyor?
@@ -75,7 +75,7 @@ class GameController extends ChangeNotifier {
   Silah? lastWeapon;
   bool _disposed = false;
 
-  GameController(this.players, {Random? random, this.localPlayerId = 0, this.networkClient = false}) : rng = random ?? Random() {
+  GameController(this.players, {Random? random, this.localPlayerId = 0, this.networkClient = false, this.onNetworkAction}) : rng = random ?? Random() {
     board = Rules.setup(players, rng);
     _startTurn();
   }
