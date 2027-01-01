@@ -45,6 +45,7 @@ void main() {
     expect(host.shakes, 1);
 
     host.phase = Phase.secim;
+    host.rolled = 1;
     host.valid = {host.board.cells.indexWhere((v) => v == -1)};
     final cell = host.valid.first;
     expect(host.applyRemoteAction(0, 'cell', cell: cell), isFalse);
