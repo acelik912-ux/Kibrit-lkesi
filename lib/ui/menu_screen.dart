@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../game/models.dart';
 import '../game/progress.dart';
 import 'game_screen.dart';
+import 'bluetooth_lobby_screen.dart';
 import 'paper.dart';
 import 'sprites.dart';
 import 'tutorial_screen.dart';
@@ -108,37 +109,46 @@ class _MenuScreenState extends State<MenuScreen> {
                       ),
                     ],
                     const SizedBox(height: 22),
-                    // Seçilen rakipler masada.
-                    SizedBox(
-                      height: 78,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          for (var i = 0; i < 4; i++)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 6),
-                              child: AnimatedOpacity(
-                                opacity: i <= bots ? 1 : 0.18,
-                                duration: const Duration(milliseconds: 250),
-                                child: CharacterAvatar(
-                                    id: i, size: i == 0 ? 74 : 62),
+                    // Masadaki oyuncu sayısı ve renkleri.
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 9,
+                      runSpacing: 8,
+                      children: [
+                        for (var i = 0; i <= bots; i++)
+                          CircleAvatar(
+                            radius: i == 0 ? 27 : 23,
+                            backgroundColor: kPenColors[i],
+                            child: Text(
+                              i == 0 ? 'S' : '${i}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
-                        ],
-                      ),
+                          ),
+                      ],
                     ),
                     const SizedBox(height: 14),
-                    Text('Rakip sayısı', style: t.titleLarge),
+                    Text('Rakip sayısı (en fazla 6 bot)', style: t.titleLarge),
                     const SizedBox(height: 6),
                     SegmentedButton<int>(
                       segments: const [
-                        ButtonSegment(value: 1, label: Text('1 bot')),
-                        ButtonSegment(value: 2, label: Text('2 bot')),
-                        ButtonSegment(value: 3, label: Text('3 bot')),
+                        ButtonSegment(value: 1, label: Text('1')),
+                        ButtonSegment(value: 2, label: Text('2')),
+                        ButtonSegment(value: 3, label: Text('3')),
+                        ButtonSegment(value: 4, label: Text('4')),
+                        ButtonSegment(value: 5, label: Text('5')),
+                        ButtonSegment(value: 6, label: Text('6')),
                       ],
                       selected: {bots},
                       onSelectionChanged: (s) => setState(() => bots = s.first),
                     ),
+                    const SizedBox(height: 5),
+                    Text('Sen dâhil toplam ${bots + 1} oyuncu',
+                      textAlign: TextAlign.center,
+                      style: t.bodyMedium?.copyWith(color: Night.dim)),
+
                     const SizedBox(height: 18),
                     Text('Zorluk', style: t.titleLarge),
                     const SizedBox(height: 6),
@@ -164,6 +174,23 @@ class _MenuScreenState extends State<MenuScreen> {
                         elevation: 10,
                       ),
                       child: const Text('Oyuna başla'),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      key: const ValueKey('bluetooth-cok-oyunculu'),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const BluetoothLobbyScreen(),
+                        ),
+                      ),
+                      icon: const Icon(Icons.bluetooth_connected_rounded, size: 28),
+                      label: const Text('Bluetooth ile çok oyunculu'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Night.gold,
+                        side: const BorderSide(color: Night.gold, width: 1.5),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        textStyle: t.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                      ),
                     ),
                     const SizedBox(height: 12),
                     OutlinedButton.icon(

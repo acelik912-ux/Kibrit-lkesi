@@ -1,0 +1,31 @@
+name: Bluetooth dalı - analiz ve test
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [feature/bluetooth-10-player]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Flutter analiz ve test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Flutter sürümünü göster
+        run: flutter --version
+      - run: flutter pub get
+      - name: Dart biçim kontrolü
+        run: dart format lib/game/controller.dart lib/game/network/protocol.dart lib/game/network/bluetooth_transport.dart lib/ui/bluetooth_lobby_screen.dart lib/ui/game_screen.dart test/network_protocol_test.dart test/game_controller_network_test.dart
+      - name: Statik analiz
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Testler
+        run: flutter test --reporter expanded
