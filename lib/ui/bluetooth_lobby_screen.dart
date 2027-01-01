@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_classic_bluetooth/flutter_classic_bluetooth.dart';
 
+import '../game/models.dart';
 import '../game/network/bluetooth_transport.dart';
 import '../game/network/protocol.dart';
+import 'game_screen.dart';
 import 'paper.dart';
 
 class BluetoothLobbyScreen extends StatefulWidget {
@@ -27,7 +29,7 @@ class _BluetoothLobbyScreenState extends State<BluetoothLobbyScreen> {
   String _matchId = '';
   int? _localPlayerId;
   int _hostSequence = 0;
-  int _clientSequence = 0;
+  int _clientSequence = 0;\n  bool _gameStarted = false;
 
   @override
   void initState() {
@@ -108,6 +110,15 @@ class _BluetoothLobbyScreenState extends State<BluetoothLobbyScreen> {
       setState(() => _status = 'Odaya katıldın. Oyuncu numaran: $id');
     } else if (message.type == 'join_rejected') {
       setState(() => _status = (message.payload['reason'] as String?) ?? 'Odaya katılım reddedildi.');
+    } else if (message.type == 'game_start' && !_gameStarted) {
+      final rawPlayers = message.payload['players'];
+      if (rawPlayers is List) {
+        final players = _playersFromPayload(rawPlayers);
+        if (players.length >= 2 && _localPlayerId != null) {
+          _gameStarted = true;
+          _openGame(players, host: false, localPlayerId: _localPlayerId!);
+        }
+      }
     } else if (message.type == 'roster') {
       final players = message.payload['players'];
       if (players is List) {
@@ -141,6 +152,65 @@ class _BluetoothLobbyScreenState extends State<BluetoothLobbyScreen> {
       payload: {'players': _roomRoster!.snapshot},
     ));
     if (mounted) setState(() {});
+  }
+
+
+  List<Player> _playersFromPayload(List<dynamic> rawPlayers) {
+    final entries = <Map<String, Object?>>[];
+    for (final item in rawPlayers) {
+      if (item is Map && item['id'] is int && item['name'] is String) {
+        entries.add({
+          'id': item['id'] as int,
+          'name': item['name'] as String,
+        });
+      }
+    }
+    entries.sort((a, b) => (a['id'] as int).compareTo(b['id'] as int));
+    return [
+      for (final item in entries)
+        Player(
+          id: item['id'] as int,
+          name: item['name'] as String,
+          color: kPenColors[item['id'] as int],
+          isBot: false,
+        ),
+    ];
+  }
+
+  Future<void> _startGame() async {
+    if (!_hosting || _gameStarted || _members.length < 2) return;
+    final players = _playersFromPayload(_roster.snapshot);
+    if (players.length < 2) return;
+    _gameStarted = true;
+    await _transport.broadcast(GameMessage(
+      matchId: _matchId,
+      playerId: 0,
+      sequence: ++_hostSequence,
+      type: 'game_start',
+      payload: {'players': _roster.snapshot},
+    ));
+    if (!mounted) return;
+    _openGame(players, host: true, localPlayerId: 0);
+  }
+
+  void _openGame(
+    List<Player> players, {
+    required bool host,
+    required int localPlayerId,
+  }) {
+    if (!mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => GameScreen(
+          players: players,
+          transport: _transport,
+          networkHost: host,
+          localPlayerId: localPlayerId,
+          matchId: _matchId,
+          peerIds: Map<BtcConnection, int>.from(_peerIds),
+        ),
+      ),
+    );
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -270,6 +340,19 @@ class _BluetoothLobbyScreenState extends State<BluetoothLobbyScreen> {
                       ),
                     ),
                   ),
+              ],
+              if (_hosting && _members.length >= 2) ...[
+                const SizedBox(height: 14),
+                FilledButton.icon(
+                  onPressed: _gameStarted ? null : _startGame,
+                  icon: const Icon(Icons.play_arrow_rounded),
+                  label: const Text('Oyunu başlat'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Night.gold,
+                    foregroundColor: Night.deep,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                ),
               ],
               if (_hosting || _members.isNotEmpty) ...[
                 const SizedBox(height: 20),
