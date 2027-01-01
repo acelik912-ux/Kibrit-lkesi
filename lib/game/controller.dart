@@ -662,7 +662,7 @@ typedef NetworkActionCallback = void Function(String action, int? cell, Silah? w
         ..insert(0, w);
     }
     stars = starsFor(myPlace, players.length);
-    bonusStar = myPlace == 1 &&
+    bonusStar = !networkGame && myPlace == 1 &&
         players.where((p) => p.isBot).every((p) => p.level == BotLevel.zor);
     if (bonusStar) stars++;
     if (foundHiddenStar) stars++;
