@@ -125,7 +125,7 @@ jobs:
       - name: APK dosyalarını indirilebilir test paketi olarak sakla
         uses: actions/upload-artifact@v4
         with:
-          name: kibrit-ulkesi-apk-${{ github.ref_name }}
+          name: kibrit-ulkesi-apk-test
           path: |
             kibrit-ulkesi-kucuk.apk
             kibrit-ulkesi.apk
