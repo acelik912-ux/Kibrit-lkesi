@@ -26,6 +26,7 @@ class GameController extends ChangeNotifier {
   final int localPlayerId;
   final bool networkClient;
   final bool networkGame;
+  final NetworkActionCallback? onNetworkAction;
   late Board board;
 
   int current = 0;
