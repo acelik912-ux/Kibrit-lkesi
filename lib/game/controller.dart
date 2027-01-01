@@ -257,8 +257,24 @@ class GameController extends ChangeNotifier {
         confirm();
         return true;
       case 'weapon':
-        if (weapon == null || phase != Phase.atis || !canUse(weapon)) return false;
-        startAim(weapon);
+        if (weapon == null || phase != Phase.atis ||
+            players[playerId].usedWeapons.contains(weapon)) return false;
+        if (weapon == Silah.kalkan) {
+          players[playerId].usedWeapons.add(weapon);
+          players[playerId].shielded = true;
+          message = '${players[playerId].name} kalkan açtı!';
+          _notify();
+          return true;
+        }
+        final targets = weapon == Silah.bomba
+            ? Rules.bombTargets(board, players, playerId)
+            : Rules.spearTargets(board, players, playerId);
+        if (targets.isEmpty) return false;
+        aim = weapon;
+        valid = targets;
+        phase = Phase.hedef;
+        message = weapon.aimText;
+        _notify();
         return true;
       case 'target':
         if (cell == null || phase != Phase.hedef || !valid.contains(cell)) return false;
